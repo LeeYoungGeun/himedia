@@ -1,0 +1,749 @@
+<!DOCTYPE html>
+<html lang="ko">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>졸라맨 똥피하기 게임</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            background: linear-gradient(135deg, #1a1a2e 0%, #16213e 50%, #0f3460 100%);
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            overflow: hidden;
+        }
+
+        .game-container {
+            position: relative;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 20px;
+        }
+
+        .game-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            width: 600px;
+            padding: 15px 25px;
+            background: rgba(255, 255, 255, 0.1);
+            backdrop-filter: blur(10px);
+            border-radius: 15px;
+            border: 1px solid rgba(255, 255, 255, 0.2);
+        }
+
+        .score-display {
+            color: #fff;
+            font-size: 24px;
+            font-weight: bold;
+            text-shadow: 0 0 10px rgba(255, 215, 0, 0.5);
+        }
+
+        .score-display span {
+            color: #ffd700;
+            font-size: 28px;
+        }
+
+        .lives-display {
+            display: flex;
+            gap: 8px;
+        }
+
+        .heart {
+            font-size: 28px;
+            filter: drop-shadow(0 0 5px rgba(255, 0, 0, 0.5));
+            transition: transform 0.3s ease;
+        }
+
+        .heart.lost {
+            filter: grayscale(100%);
+            opacity: 0.3;
+        }
+
+        #gameCanvas {
+            border-radius: 20px;
+            box-shadow:
+                0 0 50px rgba(0, 150, 255, 0.3),
+                0 0 100px rgba(0, 150, 255, 0.1),
+                inset 0 0 50px rgba(0, 0, 0, 0.3);
+            border: 3px solid rgba(255, 255, 255, 0.2);
+        }
+
+        .controls-info {
+            color: rgba(255, 255, 255, 0.7);
+            font-size: 14px;
+            text-align: center;
+        }
+
+        .controls-info kbd {
+            background: rgba(255, 255, 255, 0.2);
+            padding: 5px 12px;
+            border-radius: 5px;
+            margin: 0 5px;
+            font-weight: bold;
+        }
+
+        /* 시작/게임오버 오버레이 */
+        .overlay {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            text-align: center;
+            z-index: 100;
+            padding: 40px 60px;
+            background: rgba(0, 0, 0, 0.85);
+            backdrop-filter: blur(15px);
+            border-radius: 25px;
+            border: 2px solid rgba(255, 255, 255, 0.2);
+            box-shadow: 0 0 50px rgba(0, 0, 0, 0.5);
+        }
+
+        .overlay.hidden {
+            display: none;
+        }
+
+        .overlay h1 {
+            color: #fff;
+            font-size: 42px;
+            margin-bottom: 10px;
+            text-shadow: 0 0 20px rgba(255, 215, 0, 0.5);
+        }
+
+        .overlay h2 {
+            color: #ffd700;
+            font-size: 28px;
+            margin-bottom: 20px;
+        }
+
+        .overlay p {
+            color: rgba(255, 255, 255, 0.8);
+            font-size: 18px;
+            margin-bottom: 25px;
+            line-height: 1.6;
+        }
+
+        .overlay .final-score {
+            font-size: 48px;
+            color: #ffd700;
+            margin: 20px 0;
+            text-shadow: 0 0 30px rgba(255, 215, 0, 0.7);
+        }
+
+        .start-btn {
+            padding: 15px 50px;
+            font-size: 22px;
+            font-weight: bold;
+            color: #fff;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            border: none;
+            border-radius: 50px;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            box-shadow: 0 10px 30px rgba(102, 126, 234, 0.4);
+        }
+
+        .start-btn:hover {
+            transform: translateY(-3px);
+            box-shadow: 0 15px 40px rgba(102, 126, 234, 0.6);
+        }
+
+        .start-btn:active {
+            transform: translateY(0);
+        }
+
+        /* 이펙트 스타일 */
+        .hit-effect {
+            position: absolute;
+            pointer-events: none;
+            animation: hitPulse 0.5s ease-out forwards;
+        }
+
+        @keyframes hitPulse {
+            0% {
+                transform: scale(0.5);
+                opacity: 1;
+            }
+
+            100% {
+                transform: scale(2);
+                opacity: 0;
+            }
+        }
+
+        /* 레벨 표시 */
+        .level-display {
+            color: #00ff88;
+            font-size: 18px;
+            font-weight: bold;
+        }
+    </style>
+</head>
+
+<body>
+    <div class="game-container">
+        <div class="game-header">
+            <div class="score-display">점수: <span id="scoreValue">0</span></div>
+            <div class="level-display">레벨: <span id="levelValue">1</span></div>
+            <div class="lives-display" id="livesDisplay">
+                <span class="heart">❤️</span>
+                <span class="heart">❤️</span>
+                <span class="heart">❤️</span>
+            </div>
+        </div>
+
+        <canvas id="gameCanvas" width="600" height="500"></canvas>
+
+        <div class="controls-info">
+            <kbd>←</kbd> <kbd>→</kbd> 또는 <kbd>A</kbd> <kbd>D</kbd> 키로 이동 | <kbd>Space</kbd> 점프
+        </div>
+
+        <!-- 시작 화면 -->
+        <div class="overlay" id="startOverlay">
+            <h1>💩 졸라맨 똥피하기 💩</h1>
+            <p>하늘에서 떨어지는 똥을 피하세요!<br>⭐ 별을 먹으면 점수 보너스!</p>
+            <button class="start-btn" id="startBtn">게임 시작</button>
+        </div>
+
+        <!-- 게임오버 화면 -->
+        <div class="overlay hidden" id="gameOverOverlay">
+            <h2>💀 게임 오버 💀</h2>
+            <p>최종 점수</p>
+            <div class="final-score" id="finalScore">0</div>
+            <button class="start-btn" id="restartBtn">다시 시작</button>
+        </div>
+    </div>
+
+    <script>
+        // 게임 캔버스 설정
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+
+        // 게임 상태
+        let gameState = 'start'; // 'start', 'playing', 'gameover'
+        let score = 0;
+        let lives = 3;
+        let level = 1;
+        let gameLoop;
+
+        // 졸라맨 (플레이어)
+        const player = {
+            x: canvas.width / 2,
+            y: canvas.height - 80,
+            width: 40,
+            height: 60,
+            speed: 8,
+            velocityY: 0,
+            isJumping: false,
+            groundY: canvas.height - 80,
+            jumpPower: -15,
+            gravity: 0.8
+        };
+
+        // 키 입력 상태
+        const keys = {
+            left: false,
+            right: false,
+            jump: false
+        };
+
+        // 똥 배열
+        let poops = [];
+
+        // 별 배열 (보너스 아이템)
+        let stars = [];
+
+        // 파티클 배열
+        let particles = [];
+
+        // 졸라맨 그리기
+        function drawPlayer() {
+            const x = player.x;
+            const y = player.y;
+
+            ctx.save();
+            ctx.lineWidth = 3;
+            ctx.lineCap = 'round';
+            ctx.strokeStyle = '#000';
+
+            // 머리 (원)
+            ctx.beginPath();
+            ctx.arc(x, y - 35, 15, 0, Math.PI * 2);
+            ctx.fillStyle = '#FFE4C4';
+            ctx.fill();
+            ctx.stroke();
+
+            // 눈
+            ctx.fillStyle = '#000';
+            ctx.beginPath();
+            ctx.arc(x - 5, y - 38, 2, 0, Math.PI * 2);
+            ctx.arc(x + 5, y - 38, 2, 0, Math.PI * 2);
+            ctx.fill();
+
+            // 입 (웃는 표정)
+            ctx.beginPath();
+            ctx.arc(x, y - 32, 5, 0.1 * Math.PI, 0.9 * Math.PI);
+            ctx.stroke();
+
+            // 몸통
+            ctx.beginPath();
+            ctx.moveTo(x, y - 20);
+            ctx.lineTo(x, y + 10);
+            ctx.stroke();
+
+            // 팔 (움직임에 따라 애니메이션)
+            const armOffset = Math.sin(Date.now() / 100) * 5;
+            ctx.beginPath();
+            ctx.moveTo(x, y - 10);
+            ctx.lineTo(x - 20, y - 5 + (keys.left ? -10 : armOffset));
+            ctx.moveTo(x, y - 10);
+            ctx.lineTo(x + 20, y - 5 + (keys.right ? -10 : -armOffset));
+            ctx.stroke();
+
+            // 다리 (점프하면 모으기)
+            if (player.isJumping) {
+                ctx.beginPath();
+                ctx.moveTo(x, y + 10);
+                ctx.lineTo(x - 10, y + 30);
+                ctx.moveTo(x, y + 10);
+                ctx.lineTo(x + 10, y + 30);
+                ctx.stroke();
+            } else {
+                const legOffset = Math.sin(Date.now() / 80) * 8;
+                ctx.beginPath();
+                ctx.moveTo(x, y + 10);
+                ctx.lineTo(x - 12 + (keys.left ? -5 : 0), y + 35 + legOffset);
+                ctx.moveTo(x, y + 10);
+                ctx.lineTo(x + 12 + (keys.right ? 5 : 0), y + 35 - legOffset);
+                ctx.stroke();
+            }
+
+            ctx.restore();
+        }
+
+        // 똥 그리기
+        function drawPoop(poop) {
+            const x = poop.x;
+            const y = poop.y;
+            const size = poop.size;
+
+            ctx.save();
+
+            // 똥 모양 (층층이 쌓인 모양)
+            ctx.fillStyle = '#8B4513';
+            ctx.strokeStyle = '#5D2E0C';
+            ctx.lineWidth = 2;
+
+            // 아래층
+            ctx.beginPath();
+            ctx.ellipse(x, y + size * 0.3, size * 0.8, size * 0.4, 0, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+
+            // 중간층
+            ctx.beginPath();
+            ctx.ellipse(x, y, size * 0.6, size * 0.35, 0, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+
+            // 위층 (뾰족한 끝)
+            ctx.beginPath();
+            ctx.ellipse(x, y - size * 0.25, size * 0.35, size * 0.25, 0, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+
+            // 하이라이트
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.3)';
+            ctx.beginPath();
+            ctx.ellipse(x - size * 0.2, y - size * 0.15, size * 0.1, size * 0.08, -0.5, 0, Math.PI * 2);
+            ctx.fill();
+
+            // 냄새 표현 (물결선)
+            ctx.strokeStyle = 'rgba(100, 150, 50, 0.5)';
+            ctx.lineWidth = 1;
+            for (let i = 0; i < 3; i++) {
+                const waveX = x - size * 0.3 + i * size * 0.3;
+                const waveOffset = Math.sin(Date.now() / 200 + i) * 3;
+                ctx.beginPath();
+                ctx.moveTo(waveX, y - size * 0.5);
+                ctx.quadraticCurveTo(waveX + 5, y - size * 0.7 + waveOffset, waveX, y - size * 0.9);
+                ctx.stroke();
+            }
+
+            ctx.restore();
+        }
+
+        // 별 그리기
+        function drawStar(star) {
+            const x = star.x;
+            const y = star.y;
+            const size = star.size;
+            const rotation = star.rotation;
+
+            ctx.save();
+            ctx.translate(x, y);
+            ctx.rotate(rotation);
+
+            // 별 모양
+            ctx.beginPath();
+            ctx.fillStyle = '#FFD700';
+            ctx.strokeStyle = '#FFA500';
+            ctx.lineWidth = 2;
+
+            for (let i = 0; i < 5; i++) {
+                const angle = (i * 4 * Math.PI) / 5 - Math.PI / 2;
+                const nextAngle = ((i + 1) * 4 * Math.PI) / 5 - Math.PI / 2;
+
+                if (i === 0) {
+                    ctx.moveTo(Math.cos(angle) * size, Math.sin(angle) * size);
+                }
+                ctx.lineTo(Math.cos(nextAngle) * size, Math.sin(nextAngle) * size);
+            }
+            ctx.closePath();
+            ctx.fill();
+            ctx.stroke();
+
+            // 반짝임 효과
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.8)';
+            ctx.beginPath();
+            ctx.arc(-size * 0.2, -size * 0.2, size * 0.15, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.restore();
+        }
+
+        // 파티클 그리기
+        function drawParticles() {
+            particles.forEach((p, index) => {
+                ctx.save();
+                ctx.globalAlpha = p.alpha;
+                ctx.fillStyle = p.color;
+                ctx.beginPath();
+                ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.restore();
+
+                // 파티클 업데이트
+                p.x += p.vx;
+                p.y += p.vy;
+                p.alpha -= 0.02;
+                p.size *= 0.98;
+
+                if (p.alpha <= 0) {
+                    particles.splice(index, 1);
+                }
+            });
+        }
+
+        // 파티클 생성
+        function createParticles(x, y, color, count) {
+            for (let i = 0; i < count; i++) {
+                particles.push({
+                    x: x,
+                    y: y,
+                    vx: (Math.random() - 0.5) * 8,
+                    vy: (Math.random() - 0.5) * 8,
+                    size: Math.random() * 5 + 2,
+                    color: color,
+                    alpha: 1
+                });
+            }
+        }
+
+        // 배경 그리기
+        function drawBackground() {
+            // 그라데이션 하늘
+            const gradient = ctx.createLinearGradient(0, 0, 0, canvas.height);
+            gradient.addColorStop(0, '#87CEEB');
+            gradient.addColorStop(0.5, '#98D8E8');
+            gradient.addColorStop(1, '#90EE90');
+            ctx.fillStyle = gradient;
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            // 구름
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.8)';
+            drawCloud(100, 60, 40);
+            drawCloud(300, 100, 50);
+            drawCloud(500, 50, 35);
+
+            // 잔디 바닥
+            ctx.fillStyle = '#228B22';
+            ctx.fillRect(0, canvas.height - 40, canvas.width, 40);
+
+            // 잔디 디테일
+            ctx.strokeStyle = '#1E7B1E';
+            ctx.lineWidth = 2;
+            for (let i = 0; i < canvas.width; i += 15) {
+                ctx.beginPath();
+                ctx.moveTo(i, canvas.height - 40);
+                ctx.lineTo(i + 5, canvas.height - 50);
+                ctx.stroke();
+            }
+        }
+
+        // 구름 그리기
+        function drawCloud(x, y, size) {
+            ctx.beginPath();
+            ctx.arc(x, y, size, 0, Math.PI * 2);
+            ctx.arc(x + size * 0.8, y - size * 0.2, size * 0.7, 0, Math.PI * 2);
+            ctx.arc(x + size * 1.5, y, size * 0.8, 0, Math.PI * 2);
+            ctx.arc(x + size * 0.5, y + size * 0.3, size * 0.6, 0, Math.PI * 2);
+            ctx.fill();
+        }
+
+        // 똥 생성
+        function spawnPoop() {
+            const size = Math.random() * 15 + 20;
+            poops.push({
+                x: Math.random() * (canvas.width - 60) + 30,
+                y: -size,
+                size: size,
+                speed: 2 + level * 0.5 + Math.random() * 2
+            });
+        }
+
+        // 별 생성
+        function spawnStar() {
+            if (Math.random() < 0.02) { // 2% 확률
+                stars.push({
+                    x: Math.random() * (canvas.width - 40) + 20,
+                    y: -20,
+                    size: 15,
+                    speed: 3,
+                    rotation: 0
+                });
+            }
+        }
+
+        // 충돌 감지
+        function checkCollision(obj1, obj2) {
+            const dx = obj1.x - obj2.x;
+            const dy = obj1.y - obj2.y;
+            const distance = Math.sqrt(dx * dx + dy * dy);
+            return distance < obj1.size + obj2.size;
+        }
+
+        // 플레이어 업데이트
+        function updatePlayer() {
+            // 좌우 이동
+            if (keys.left && player.x > 25) {
+                player.x -= player.speed;
+            }
+            if (keys.right && player.x < canvas.width - 25) {
+                player.x += player.speed;
+            }
+
+            // 점프
+            if (keys.jump && !player.isJumping) {
+                player.velocityY = player.jumpPower;
+                player.isJumping = true;
+            }
+
+            // 중력 적용
+            player.velocityY += player.gravity;
+            player.y += player.velocityY;
+
+            // 바닥 충돌
+            if (player.y >= player.groundY) {
+                player.y = player.groundY;
+                player.velocityY = 0;
+                player.isJumping = false;
+            }
+        }
+
+        // 게임 업데이트
+        function update() {
+            if (gameState !== 'playing') return;
+
+            updatePlayer();
+
+            // 똥 업데이트
+            poops.forEach((poop, index) => {
+                poop.y += poop.speed;
+
+                // 플레이어와 충돌 체크
+                const playerHitbox = { x: player.x, y: player.y - 10, size: 20 };
+                const poopHitbox = { x: poop.x, y: poop.y, size: poop.size * 0.6 };
+
+                if (checkCollision(playerHitbox, poopHitbox)) {
+                    createParticles(poop.x, poop.y, '#8B4513', 15);
+                    poops.splice(index, 1);
+                    lives--;
+                    updateLivesDisplay();
+
+                    if (lives <= 0) {
+                        gameOver();
+                    }
+                    return;
+                }
+
+                // 화면 밖으로 나가면 제거 및 점수 추가
+                if (poop.y > canvas.height + poop.size) {
+                    poops.splice(index, 1);
+                    score += 10;
+                    updateScore();
+                }
+            });
+
+            // 별 업데이트
+            stars.forEach((star, index) => {
+                star.y += star.speed;
+                star.rotation += 0.05;
+
+                // 플레이어와 충돌 체크
+                const playerHitbox = { x: player.x, y: player.y - 10, size: 25 };
+                const starHitbox = { x: star.x, y: star.y, size: star.size };
+
+                if (checkCollision(playerHitbox, starHitbox)) {
+                    createParticles(star.x, star.y, '#FFD700', 20);
+                    stars.splice(index, 1);
+                    score += 50;
+                    updateScore();
+                    return;
+                }
+
+                // 화면 밖으로 나가면 제거
+                if (star.y > canvas.height + star.size) {
+                    stars.splice(index, 1);
+                }
+            });
+
+            // 레벨 업데이트
+            const newLevel = Math.floor(score / 200) + 1;
+            if (newLevel !== level) {
+                level = newLevel;
+                document.getElementById('levelValue').textContent = level;
+            }
+
+            // 똥 생성
+            if (Math.random() < 0.02 + level * 0.005) {
+                spawnPoop();
+            }
+
+            // 별 생성
+            spawnStar();
+        }
+
+        // 그리기
+        function draw() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            drawBackground();
+
+            // 똥 그리기
+            poops.forEach(poop => drawPoop(poop));
+
+            // 별 그리기
+            stars.forEach(star => drawStar(star));
+
+            // 파티클 그리기
+            drawParticles();
+
+            // 플레이어 그리기
+            drawPlayer();
+        }
+
+        // 게임 루프
+        function gameLoopFunc() {
+            update();
+            draw();
+            gameLoop = requestAnimationFrame(gameLoopFunc);
+        }
+
+        // 점수 업데이트
+        function updateScore() {
+            document.getElementById('scoreValue').textContent = score;
+        }
+
+        // 생명 표시 업데이트
+        function updateLivesDisplay() {
+            const heartsContainer = document.getElementById('livesDisplay');
+            const hearts = heartsContainer.querySelectorAll('.heart');
+            hearts.forEach((heart, index) => {
+                if (index >= lives) {
+                    heart.classList.add('lost');
+                } else {
+                    heart.classList.remove('lost');
+                }
+            });
+        }
+
+        // 게임 시작
+        function startGame() {
+            gameState = 'playing';
+            score = 0;
+            lives = 3;
+            level = 1;
+            player.x = canvas.width / 2;
+            player.y = player.groundY;
+            player.velocityY = 0;
+            player.isJumping = false;
+            poops = [];
+            stars = [];
+            particles = [];
+
+            updateScore();
+            updateLivesDisplay();
+            document.getElementById('levelValue').textContent = level;
+
+            document.getElementById('startOverlay').classList.add('hidden');
+            document.getElementById('gameOverOverlay').classList.add('hidden');
+
+            gameLoopFunc();
+        }
+
+        // 게임 오버
+        function gameOver() {
+            gameState = 'gameover';
+            cancelAnimationFrame(gameLoop);
+
+            document.getElementById('finalScore').textContent = score;
+            document.getElementById('gameOverOverlay').classList.remove('hidden');
+        }
+
+        // 키보드 이벤트
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') {
+                keys.left = true;
+            }
+            if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') {
+                keys.right = true;
+            }
+            if (e.key === ' ' || e.key === 'ArrowUp' || e.key === 'w' || e.key === 'W') {
+                keys.jump = true;
+                e.preventDefault();
+            }
+        });
+
+        document.addEventListener('keyup', (e) => {
+            if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') {
+                keys.left = false;
+            }
+            if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') {
+                keys.right = false;
+            }
+            if (e.key === ' ' || e.key === 'ArrowUp' || e.key === 'w' || e.key === 'W') {
+                keys.jump = false;
+            }
+        });
+
+        // 버튼 이벤트
+        document.getElementById('startBtn').addEventListener('click', startGame);
+        document.getElementById('restartBtn').addEventListener('click', startGame);
+
+        // 초기 배경 그리기
+        draw();
+    </script>
+</body>
+
+</html>
